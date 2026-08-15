@@ -9,7 +9,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-type Config struct {
+type Config struct { // struct là tập hợp các biến có kiểu dữ liệu
 	ServerPort     string
 	Environment    string
 	DatabaseURL    string

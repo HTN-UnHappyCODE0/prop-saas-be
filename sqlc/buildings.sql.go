@@ -46,6 +46,21 @@ func (q *Queries) CreateBuilding(ctx context.Context, arg CreateBuildingParams) 
 	return i, err
 }
 
+const deleteBuilding = `-- name: DeleteBuilding :exec
+DELETE FROM buildings
+WHERE id = $1 AND tenant_id = $2
+`
+
+type DeleteBuildingParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) DeleteBuilding(ctx context.Context, arg DeleteBuildingParams) error {
+	_, err := q.db.Exec(ctx, deleteBuilding, arg.ID, arg.TenantID)
+	return err
+}
+
 const getBuildingByID = `-- name: GetBuildingByID :one
 SELECT id, tenant_id, name, address, latitude, longitude, created_at FROM buildings
 WHERE id = $1 AND tenant_id = $2 LIMIT 1
@@ -103,4 +118,42 @@ func (q *Queries) ListBuildingsByTenant(ctx context.Context, tenantID pgtype.UUI
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateBuilding = `-- name: UpdateBuilding :one
+UPDATE buildings
+SET name = $3, address = $4, latitude = $5, longitude = $6
+WHERE id = $1 AND tenant_id = $2
+RETURNING id, tenant_id, name, address, latitude, longitude, created_at
+`
+
+type UpdateBuildingParams struct {
+	ID        pgtype.UUID    `json:"id"`
+	TenantID  pgtype.UUID    `json:"tenant_id"`
+	Name      string         `json:"name"`
+	Address   pgtype.Text    `json:"address"`
+	Latitude  pgtype.Numeric `json:"latitude"`
+	Longitude pgtype.Numeric `json:"longitude"`
+}
+
+func (q *Queries) UpdateBuilding(ctx context.Context, arg UpdateBuildingParams) (Building, error) {
+	row := q.db.QueryRow(ctx, updateBuilding,
+		arg.ID,
+		arg.TenantID,
+		arg.Name,
+		arg.Address,
+		arg.Latitude,
+		arg.Longitude,
+	)
+	var i Building
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Name,
+		&i.Address,
+		&i.Latitude,
+		&i.Longitude,
+		&i.CreatedAt,
+	)
+	return i, err
 }

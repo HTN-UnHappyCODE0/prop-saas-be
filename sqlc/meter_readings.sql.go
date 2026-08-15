@@ -67,6 +67,87 @@ func (q *Queries) CreateMeterReading(ctx context.Context, arg CreateMeterReading
 	return i, err
 }
 
+const deleteMeterReading = `-- name: DeleteMeterReading :exec
+DELETE FROM meter_readings
+WHERE id = $1 AND tenant_id = $2
+`
+
+type DeleteMeterReadingParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) DeleteMeterReading(ctx context.Context, arg DeleteMeterReadingParams) error {
+	_, err := q.db.Exec(ctx, deleteMeterReading, arg.ID, arg.TenantID)
+	return err
+}
+
+const getLatestMeterReadingByRoom = `-- name: GetLatestMeterReadingByRoom :one
+SELECT id, tenant_id, room_id, reading_month, reading_year, electric_old, electric_new, electric_usage, electric_price_per_kwh, water_old, water_new, water_usage, water_price_per_m3, created_at FROM meter_readings
+WHERE room_id = $1 AND tenant_id = $2
+ORDER BY reading_year DESC, reading_month DESC
+LIMIT 1
+`
+
+type GetLatestMeterReadingByRoomParams struct {
+	RoomID   pgtype.UUID `json:"room_id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) GetLatestMeterReadingByRoom(ctx context.Context, arg GetLatestMeterReadingByRoomParams) (MeterReading, error) {
+	row := q.db.QueryRow(ctx, getLatestMeterReadingByRoom, arg.RoomID, arg.TenantID)
+	var i MeterReading
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.RoomID,
+		&i.ReadingMonth,
+		&i.ReadingYear,
+		&i.ElectricOld,
+		&i.ElectricNew,
+		&i.ElectricUsage,
+		&i.ElectricPricePerKwh,
+		&i.WaterOld,
+		&i.WaterNew,
+		&i.WaterUsage,
+		&i.WaterPricePerM3,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getMeterReadingByID = `-- name: GetMeterReadingByID :one
+SELECT id, tenant_id, room_id, reading_month, reading_year, electric_old, electric_new, electric_usage, electric_price_per_kwh, water_old, water_new, water_usage, water_price_per_m3, created_at FROM meter_readings
+WHERE id = $1 AND tenant_id = $2 LIMIT 1
+`
+
+type GetMeterReadingByIDParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) GetMeterReadingByID(ctx context.Context, arg GetMeterReadingByIDParams) (MeterReading, error) {
+	row := q.db.QueryRow(ctx, getMeterReadingByID, arg.ID, arg.TenantID)
+	var i MeterReading
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.RoomID,
+		&i.ReadingMonth,
+		&i.ReadingYear,
+		&i.ElectricOld,
+		&i.ElectricNew,
+		&i.ElectricUsage,
+		&i.ElectricPricePerKwh,
+		&i.WaterOld,
+		&i.WaterNew,
+		&i.WaterUsage,
+		&i.WaterPricePerM3,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getMeterReadingByRoomAndMonth = `-- name: GetMeterReadingByRoomAndMonth :one
 SELECT id, tenant_id, room_id, reading_month, reading_year, electric_old, electric_new, electric_usage, electric_price_per_kwh, water_old, water_new, water_usage, water_price_per_m3, created_at FROM meter_readings
 WHERE room_id = $1 AND reading_month = $2 AND reading_year = $3 AND tenant_id = $4
@@ -105,4 +186,91 @@ func (q *Queries) GetMeterReadingByRoomAndMonth(ctx context.Context, arg GetMete
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listMeterReadingsByRoom = `-- name: ListMeterReadingsByRoom :many
+SELECT id, tenant_id, room_id, reading_month, reading_year, electric_old, electric_new, electric_usage, electric_price_per_kwh, water_old, water_new, water_usage, water_price_per_m3, created_at FROM meter_readings
+WHERE room_id = $1 AND tenant_id = $2
+ORDER BY reading_year DESC, reading_month DESC
+`
+
+type ListMeterReadingsByRoomParams struct {
+	RoomID   pgtype.UUID `json:"room_id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) ListMeterReadingsByRoom(ctx context.Context, arg ListMeterReadingsByRoomParams) ([]MeterReading, error) {
+	rows, err := q.db.Query(ctx, listMeterReadingsByRoom, arg.RoomID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MeterReading
+	for rows.Next() {
+		var i MeterReading
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.RoomID,
+			&i.ReadingMonth,
+			&i.ReadingYear,
+			&i.ElectricOld,
+			&i.ElectricNew,
+			&i.ElectricUsage,
+			&i.ElectricPricePerKwh,
+			&i.WaterOld,
+			&i.WaterNew,
+			&i.WaterUsage,
+			&i.WaterPricePerM3,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMeterReadingsByTenant = `-- name: ListMeterReadingsByTenant :many
+SELECT id, tenant_id, room_id, reading_month, reading_year, electric_old, electric_new, electric_usage, electric_price_per_kwh, water_old, water_new, water_usage, water_price_per_m3, created_at FROM meter_readings
+WHERE tenant_id = $1
+ORDER BY reading_year DESC, reading_month DESC
+`
+
+func (q *Queries) ListMeterReadingsByTenant(ctx context.Context, tenantID pgtype.UUID) ([]MeterReading, error) {
+	rows, err := q.db.Query(ctx, listMeterReadingsByTenant, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MeterReading
+	for rows.Next() {
+		var i MeterReading
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.RoomID,
+			&i.ReadingMonth,
+			&i.ReadingYear,
+			&i.ElectricOld,
+			&i.ElectricNew,
+			&i.ElectricUsage,
+			&i.ElectricPricePerKwh,
+			&i.WaterOld,
+			&i.WaterNew,
+			&i.WaterUsage,
+			&i.WaterPricePerM3,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

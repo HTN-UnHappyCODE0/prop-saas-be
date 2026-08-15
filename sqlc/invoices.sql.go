@@ -72,6 +72,21 @@ func (q *Queries) CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (I
 	return i, err
 }
 
+const deleteInvoice = `-- name: DeleteInvoice :exec
+DELETE FROM invoices
+WHERE id = $1 AND tenant_id = $2
+`
+
+type DeleteInvoiceParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) DeleteInvoice(ctx context.Context, arg DeleteInvoiceParams) error {
+	_, err := q.db.Exec(ctx, deleteInvoice, arg.ID, arg.TenantID)
+	return err
+}
+
 const getInvoiceByID = `-- name: GetInvoiceByID :one
 SELECT id, tenant_id, contract_id, meter_reading_id, invoice_month, invoice_year, room_charge, electric_charge, water_charge, other_services, other_charges, total_amount, payment_status, due_date, created_at FROM invoices
 WHERE id = $1 AND tenant_id = $2 LIMIT 1
@@ -103,6 +118,95 @@ func (q *Queries) GetInvoiceByID(ctx context.Context, arg GetInvoiceByIDParams) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listInvoicesByContract = `-- name: ListInvoicesByContract :many
+SELECT id, tenant_id, contract_id, meter_reading_id, invoice_month, invoice_year, room_charge, electric_charge, water_charge, other_services, other_charges, total_amount, payment_status, due_date, created_at FROM invoices
+WHERE contract_id = $1 AND tenant_id = $2
+ORDER BY invoice_year DESC, invoice_month DESC
+`
+
+type ListInvoicesByContractParams struct {
+	ContractID pgtype.UUID `json:"contract_id"`
+	TenantID   pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) ListInvoicesByContract(ctx context.Context, arg ListInvoicesByContractParams) ([]Invoice, error) {
+	rows, err := q.db.Query(ctx, listInvoicesByContract, arg.ContractID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Invoice
+	for rows.Next() {
+		var i Invoice
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ContractID,
+			&i.MeterReadingID,
+			&i.InvoiceMonth,
+			&i.InvoiceYear,
+			&i.RoomCharge,
+			&i.ElectricCharge,
+			&i.WaterCharge,
+			&i.OtherServices,
+			&i.OtherCharges,
+			&i.TotalAmount,
+			&i.PaymentStatus,
+			&i.DueDate,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInvoicesByTenant = `-- name: ListInvoicesByTenant :many
+SELECT id, tenant_id, contract_id, meter_reading_id, invoice_month, invoice_year, room_charge, electric_charge, water_charge, other_services, other_charges, total_amount, payment_status, due_date, created_at FROM invoices
+WHERE tenant_id = $1
+ORDER BY invoice_year DESC, invoice_month DESC, created_at DESC
+`
+
+func (q *Queries) ListInvoicesByTenant(ctx context.Context, tenantID pgtype.UUID) ([]Invoice, error) {
+	rows, err := q.db.Query(ctx, listInvoicesByTenant, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Invoice
+	for rows.Next() {
+		var i Invoice
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ContractID,
+			&i.MeterReadingID,
+			&i.InvoiceMonth,
+			&i.InvoiceYear,
+			&i.RoomCharge,
+			&i.ElectricCharge,
+			&i.WaterCharge,
+			&i.OtherServices,
+			&i.OtherCharges,
+			&i.TotalAmount,
+			&i.PaymentStatus,
+			&i.DueDate,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateInvoicePaymentStatus = `-- name: UpdateInvoicePaymentStatus :one

@@ -18,9 +18,17 @@ type Querier interface {
 	CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, error)
 	CreateTenant(ctx context.Context, arg CreateTenantParams) (Tenant, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	DeleteBuilding(ctx context.Context, arg DeleteBuildingParams) error
+	DeleteContract(ctx context.Context, arg DeleteContractParams) error
+	DeleteInvoice(ctx context.Context, arg DeleteInvoiceParams) error
+	DeleteMeterReading(ctx context.Context, arg DeleteMeterReadingParams) error
+	DeleteRoom(ctx context.Context, arg DeleteRoomParams) error
+	GetActiveContractByRoom(ctx context.Context, arg GetActiveContractByRoomParams) (Contract, error)
 	GetBuildingByID(ctx context.Context, arg GetBuildingByIDParams) (Building, error)
 	GetContractByID(ctx context.Context, arg GetContractByIDParams) (Contract, error)
 	GetInvoiceByID(ctx context.Context, arg GetInvoiceByIDParams) (Invoice, error)
+	GetLatestMeterReadingByRoom(ctx context.Context, arg GetLatestMeterReadingByRoomParams) (MeterReading, error)
+	GetMeterReadingByID(ctx context.Context, arg GetMeterReadingByIDParams) (MeterReading, error)
 	GetMeterReadingByRoomAndMonth(ctx context.Context, arg GetMeterReadingByRoomAndMonthParams) (MeterReading, error)
 	GetRoomByID(ctx context.Context, arg GetRoomByIDParams) (Room, error)
 	GetTenantByID(ctx context.Context, id pgtype.UUID) (Tenant, error)
@@ -28,9 +36,19 @@ type Querier interface {
 	GetUserByID(ctx context.Context, arg GetUserByIDParams) (User, error)
 	ListBuildingsByTenant(ctx context.Context, tenantID pgtype.UUID) ([]Building, error)
 	ListContractsByRoom(ctx context.Context, arg ListContractsByRoomParams) ([]Contract, error)
+	ListContractsByTenant(ctx context.Context, tenantID pgtype.UUID) ([]Contract, error)
+	ListInvoicesByContract(ctx context.Context, arg ListInvoicesByContractParams) ([]Invoice, error)
+	ListInvoicesByTenant(ctx context.Context, tenantID pgtype.UUID) ([]Invoice, error)
+	ListMeterReadingsByRoom(ctx context.Context, arg ListMeterReadingsByRoomParams) ([]MeterReading, error)
+	ListMeterReadingsByTenant(ctx context.Context, tenantID pgtype.UUID) ([]MeterReading, error)
 	ListRoomsByBuilding(ctx context.Context, arg ListRoomsByBuildingParams) ([]Room, error)
+	ListRoomsByTenant(ctx context.Context, tenantID pgtype.UUID) ([]Room, error)
 	ListUsersByTenant(ctx context.Context, tenantID pgtype.UUID) ([]ListUsersByTenantRow, error)
+	TerminateContract(ctx context.Context, arg TerminateContractParams) (Contract, error)
+	UpdateBuilding(ctx context.Context, arg UpdateBuildingParams) (Building, error)
+	UpdateContract(ctx context.Context, arg UpdateContractParams) (Contract, error)
 	UpdateInvoicePaymentStatus(ctx context.Context, arg UpdateInvoicePaymentStatusParams) (Invoice, error)
+	UpdateRoom(ctx context.Context, arg UpdateRoomParams) (Room, error)
 	UpdateRoomStatus(ctx context.Context, arg UpdateRoomStatusParams) (Room, error)
 	UpdateTenantSubscription(ctx context.Context, arg UpdateTenantSubscriptionParams) (Tenant, error)
 }

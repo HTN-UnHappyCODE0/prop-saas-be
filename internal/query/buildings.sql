@@ -11,3 +11,13 @@ WHERE id = $1 AND tenant_id = $2 LIMIT 1;
 SELECT * FROM buildings
 WHERE tenant_id = $1
 ORDER BY name ASC;
+
+-- name: UpdateBuilding :one
+UPDATE buildings
+SET name = $3, address = $4, latitude = $5, longitude = $6
+WHERE id = $1 AND tenant_id = $2
+RETURNING *;
+
+-- name: DeleteBuilding :exec
+DELETE FROM buildings
+WHERE id = $1 AND tenant_id = $2;

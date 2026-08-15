@@ -63,6 +63,52 @@ func (q *Queries) CreateContract(ctx context.Context, arg CreateContractParams) 
 	return i, err
 }
 
+const deleteContract = `-- name: DeleteContract :exec
+DELETE FROM contracts
+WHERE id = $1 AND tenant_id = $2
+`
+
+type DeleteContractParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) DeleteContract(ctx context.Context, arg DeleteContractParams) error {
+	_, err := q.db.Exec(ctx, deleteContract, arg.ID, arg.TenantID)
+	return err
+}
+
+const getActiveContractByRoom = `-- name: GetActiveContractByRoom :one
+SELECT id, tenant_id, room_id, renter_name, renter_phone, renter_id_card, renter_zalo, deposit_amount, start_date, end_date, status, created_at FROM contracts
+WHERE room_id = $1 AND tenant_id = $2 AND status = 'active'
+LIMIT 1
+`
+
+type GetActiveContractByRoomParams struct {
+	RoomID   pgtype.UUID `json:"room_id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) GetActiveContractByRoom(ctx context.Context, arg GetActiveContractByRoomParams) (Contract, error) {
+	row := q.db.QueryRow(ctx, getActiveContractByRoom, arg.RoomID, arg.TenantID)
+	var i Contract
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.RoomID,
+		&i.RenterName,
+		&i.RenterPhone,
+		&i.RenterIDCard,
+		&i.RenterZalo,
+		&i.DepositAmount,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getContractByID = `-- name: GetContractByID :one
 SELECT id, tenant_id, room_id, renter_name, renter_phone, renter_id_card, renter_zalo, deposit_amount, start_date, end_date, status, created_at FROM contracts
 WHERE id = $1 AND tenant_id = $2 LIMIT 1
@@ -135,4 +181,134 @@ func (q *Queries) ListContractsByRoom(ctx context.Context, arg ListContractsByRo
 		return nil, err
 	}
 	return items, nil
+}
+
+const listContractsByTenant = `-- name: ListContractsByTenant :many
+SELECT id, tenant_id, room_id, renter_name, renter_phone, renter_id_card, renter_zalo, deposit_amount, start_date, end_date, status, created_at FROM contracts
+WHERE tenant_id = $1
+ORDER BY start_date DESC
+`
+
+func (q *Queries) ListContractsByTenant(ctx context.Context, tenantID pgtype.UUID) ([]Contract, error) {
+	rows, err := q.db.Query(ctx, listContractsByTenant, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Contract
+	for rows.Next() {
+		var i Contract
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.RoomID,
+			&i.RenterName,
+			&i.RenterPhone,
+			&i.RenterIDCard,
+			&i.RenterZalo,
+			&i.DepositAmount,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const terminateContract = `-- name: TerminateContract :one
+UPDATE contracts SET
+    status = $3
+WHERE id = $1 AND tenant_id = $2
+RETURNING id, tenant_id, room_id, renter_name, renter_phone, renter_id_card, renter_zalo, deposit_amount, start_date, end_date, status, created_at
+`
+
+type TerminateContractParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+	Status   pgtype.Text `json:"status"`
+}
+
+func (q *Queries) TerminateContract(ctx context.Context, arg TerminateContractParams) (Contract, error) {
+	row := q.db.QueryRow(ctx, terminateContract, arg.ID, arg.TenantID, arg.Status)
+	var i Contract
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.RoomID,
+		&i.RenterName,
+		&i.RenterPhone,
+		&i.RenterIDCard,
+		&i.RenterZalo,
+		&i.DepositAmount,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const updateContract = `-- name: UpdateContract :one
+UPDATE contracts SET
+    renter_name = $2,
+    renter_phone = $3,
+    renter_id_card = $4,
+    renter_zalo = $5,
+    deposit_amount = $6,
+    start_date = $7,
+    end_date = $8,
+    status = $9
+WHERE id = $1 AND tenant_id = $10
+RETURNING id, tenant_id, room_id, renter_name, renter_phone, renter_id_card, renter_zalo, deposit_amount, start_date, end_date, status, created_at
+`
+
+type UpdateContractParams struct {
+	ID            pgtype.UUID    `json:"id"`
+	RenterName    string         `json:"renter_name"`
+	RenterPhone   string         `json:"renter_phone"`
+	RenterIDCard  pgtype.Text    `json:"renter_id_card"`
+	RenterZalo    pgtype.Text    `json:"renter_zalo"`
+	DepositAmount pgtype.Numeric `json:"deposit_amount"`
+	StartDate     pgtype.Date    `json:"start_date"`
+	EndDate       pgtype.Date    `json:"end_date"`
+	Status        pgtype.Text    `json:"status"`
+	TenantID      pgtype.UUID    `json:"tenant_id"`
+}
+
+func (q *Queries) UpdateContract(ctx context.Context, arg UpdateContractParams) (Contract, error) {
+	row := q.db.QueryRow(ctx, updateContract,
+		arg.ID,
+		arg.RenterName,
+		arg.RenterPhone,
+		arg.RenterIDCard,
+		arg.RenterZalo,
+		arg.DepositAmount,
+		arg.StartDate,
+		arg.EndDate,
+		arg.Status,
+		arg.TenantID,
+	)
+	var i Contract
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.RoomID,
+		&i.RenterName,
+		&i.RenterPhone,
+		&i.RenterIDCard,
+		&i.RenterZalo,
+		&i.DepositAmount,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
 }

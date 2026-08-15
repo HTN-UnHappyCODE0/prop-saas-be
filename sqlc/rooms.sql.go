@@ -46,6 +46,21 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, e
 	return i, err
 }
 
+const deleteRoom = `-- name: DeleteRoom :exec
+DELETE FROM rooms
+WHERE id = $1 AND tenant_id = $2
+`
+
+type DeleteRoomParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) DeleteRoom(ctx context.Context, arg DeleteRoomParams) error {
+	_, err := q.db.Exec(ctx, deleteRoom, arg.ID, arg.TenantID)
+	return err
+}
+
 const getRoomByID = `-- name: GetRoomByID :one
 SELECT id, tenant_id, building_id, room_number, base_price, status, created_at FROM rooms
 WHERE id = $1 AND tenant_id = $2 LIMIT 1
@@ -108,6 +123,76 @@ func (q *Queries) ListRoomsByBuilding(ctx context.Context, arg ListRoomsByBuildi
 		return nil, err
 	}
 	return items, nil
+}
+
+const listRoomsByTenant = `-- name: ListRoomsByTenant :many
+SELECT id, tenant_id, building_id, room_number, base_price, status, created_at FROM rooms
+WHERE tenant_id = $1
+ORDER BY room_number ASC
+`
+
+func (q *Queries) ListRoomsByTenant(ctx context.Context, tenantID pgtype.UUID) ([]Room, error) {
+	rows, err := q.db.Query(ctx, listRoomsByTenant, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Room
+	for rows.Next() {
+		var i Room
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.BuildingID,
+			&i.RoomNumber,
+			&i.BasePrice,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateRoom = `-- name: UpdateRoom :one
+UPDATE rooms
+SET room_number = $3, base_price = $4, status = $5
+WHERE id = $1 AND tenant_id = $2
+RETURNING id, tenant_id, building_id, room_number, base_price, status, created_at
+`
+
+type UpdateRoomParams struct {
+	ID         pgtype.UUID    `json:"id"`
+	TenantID   pgtype.UUID    `json:"tenant_id"`
+	RoomNumber string         `json:"room_number"`
+	BasePrice  pgtype.Numeric `json:"base_price"`
+	Status     pgtype.Text    `json:"status"`
+}
+
+func (q *Queries) UpdateRoom(ctx context.Context, arg UpdateRoomParams) (Room, error) {
+	row := q.db.QueryRow(ctx, updateRoom,
+		arg.ID,
+		arg.TenantID,
+		arg.RoomNumber,
+		arg.BasePrice,
+		arg.Status,
+	)
+	var i Room
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.BuildingID,
+		&i.RoomNumber,
+		&i.BasePrice,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const updateRoomStatus = `-- name: UpdateRoomStatus :one
