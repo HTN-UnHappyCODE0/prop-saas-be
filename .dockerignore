@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+bin/
+tmp/
+*.exe
+*.log
+plan_history/
+api_tests.http
+.vscode/
+.idea/

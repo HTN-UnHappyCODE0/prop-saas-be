@@ -1,0 +1,81 @@
+version: '3.8'
+
+services:
+  # ==========================================
+  # 1. PostgreSQL Database Service
+  # ==========================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: prop-saas-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_secure_password
+      POSTGRES_DB: prop_saas_db
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d prop_saas_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - prop_network
+
+  # ==========================================
+  # 2. Database Migration Service (Goose)
+  # Tự động chạy tất cả migrations vào DB khi khởi động
+  # ==========================================
+  migration:
+    image: gomicro/goose:latest
+    container_name: prop-saas-migration
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./migrations:/migrations
+    command: postgres "postgres://postgres:postgres_secure_password@postgres:5432/prop_saas_db?sslmode=disable" up
+    networks:
+      - prop_network
+
+  # ==========================================
+  # 3. Prop SaaS Backend API Service
+  # ==========================================
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: prop-saas-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+    environment:
+      SERVER_PORT: "8080"
+      ENVIRONMENT: "production"
+      DATABASE_URL: "postgres://postgres:postgres_secure_password@postgres:5432/prop_saas_db?sslmode=disable"
+      DB_MAX_CONNS: "25"
+      DB_MIN_CONNS: "5"
+      JWT_SECRET: "super_secret_jwt_key_for_production_saas_prop_2026"
+      JWT_EXPIRE_HOURS: "24"
+      BANK_ID: "MB"
+      BANK_ACCOUNT_NO: "0987654321"
+      BANK_ACCOUNT_NAME: "CHU NHA SAAS"
+      PAYMENT_WEBHOOK_SECRET: "secret_webhook_key"
+    networks:
+      - prop_network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  prop_network:
+    driver: bridge

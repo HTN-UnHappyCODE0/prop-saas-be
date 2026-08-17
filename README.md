@@ -149,7 +149,7 @@ goose -dir migrations postgres "postgres://postgres:password@localhost:5432/prop
 
 ---
 
-### 4. Khởi chạy Server
+### 4. Khởi chạy Server (Chế độ Local)
 ```bash
 # Chạy ở chế độ development
 make dev
@@ -159,6 +159,21 @@ make build
 make run
 ```
 Server sẽ chạy mặc định tại địa chỉ: `http://localhost:8080`
+
+---
+
+### 🐳 5. Khởi chạy trọn gói bằng Docker Compose (Khuyên dùng)
+Toàn bộ CSDL PostgreSQL 16, công cụ Migration và Go Backend sẽ được tự động khởi tạo và chạy ngầm chỉ bằng 1 câu lệnh:
+```bash
+# Khởi động cụm 3 container (Postgres + Migration + Go API)
+make docker-up
+
+# Xem log server API
+make docker-logs
+
+# Dừng và gỡ cụm container
+make docker-down
+```
 
 ---
 
@@ -229,8 +244,16 @@ Mọi API được bảo vệ yêu cầu Header:
 | `POST` | `/api/v1/invoices/generate` | Protected | **Tự động tính tiền điện + nước + dịch vụ và xuất hóa đơn** |
 | `GET` | `/api/v1/invoices` | Protected | Danh sách hóa đơn (hỗ trợ lọc `?contract_id=...`) |
 | `GET` | `/api/v1/invoices/{id}` | Protected | Chi tiết hóa đơn (kèm chi tiết điện, nước, dịch vụ JSONB) |
+| `GET` | `/api/v1/invoices/{id}/qr` | Protected | **Lấy mã VietQR động & thông tin chuyển khoản chuẩn NAPAS247** |
 | `PATCH` | `/api/v1/invoices/{id}/payment-status` | Protected | Cập nhật trạng thái thanh toán (`unpaid`, `partial`, `paid`) |
 | `DELETE` | `/api/v1/invoices/{id}` | Protected | Xóa hóa đơn |
+
+---
+
+### 7. Thanh toán Tự động (Payment Webhooks)
+| Method | Endpoint | Quyền hạn | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/webhooks/payment` | Public / Webhook | Webhook tiếp nhận biến động số dư ngân hàng (SePay/PayOS) để tự động gạch nợ (`paid`) |
 
 ---
 

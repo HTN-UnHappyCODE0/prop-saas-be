@@ -1,6 +1,6 @@
-.PHONY: build run dev test clean sqlc migrate-up migrate-down
+.PHONY: build run dev test clean sqlc migrate-up migrate-down docker-build docker-up docker-down docker-logs
 
-APP_NAME=api
+APP_NAME=prop-saas-api
 BUILD_DIR=bin
 
 build:
@@ -26,3 +26,15 @@ migrate-up:
 
 migrate-down:
 	goose -dir migrations postgres "$(DATABASE_URL)" down
+
+docker-build:
+	docker compose build
+
+docker-up:
+	docker compose up -d
+
+docker-down:
+	docker compose down
+
+docker-logs:
+	docker compose logs -f api

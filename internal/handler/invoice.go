@@ -140,6 +140,33 @@ func (h *InvoiceHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 	utils.WriteJSON(w, http.StatusOK, result)
 }
 
+// GetQR xử lý GET /api/v1/invoices/{id}/qr (Lấy thông tin thanh toán & Link ảnh VietQR)
+func (h *InvoiceHandler) GetQR(w http.ResponseWriter, r *http.Request) {
+	tenantID, _ := r.Context().Value(middleware.TenantIDKey).(string)
+	if tenantID == "" {
+		utils.WriteError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	invoiceID := chi.URLParam(r, "id")
+	if invoiceID == "" {
+		utils.WriteError(w, http.StatusBadRequest, "invoice id is required")
+		return
+	}
+
+	result, err := h.invoiceService.GetInvoiceQR(r.Context(), tenantID, invoiceID)
+	if err != nil {
+		if strings.Contains(err.Error(), "not found") {
+			utils.WriteError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		utils.WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	utils.WriteJSON(w, http.StatusOK, result)
+}
+
 // UpdatePaymentStatus xử lý PATCH /api/v1/invoices/{id}/payment-status
 func (h *InvoiceHandler) UpdatePaymentStatus(w http.ResponseWriter, r *http.Request) {
 	tenantID, _ := r.Context().Value(middleware.TenantIDKey).(string)

@@ -17,6 +17,7 @@ import (
 	"github.com/HTN-UnHappyCODE0/prop-saas-be/internal/service"
 	"github.com/go-chi/chi/v5"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
 )
 
 func main() {
@@ -60,8 +61,11 @@ func main() {
 	meterReadingService := service.NewMeterReadingService(pool)
 	meterReadingHandler := handler.NewMeterReadingHandler(meterReadingService)
 
-	invoiceService := service.NewInvoiceService(pool)
+	invoiceService := service.NewInvoiceService(pool, cfg)
 	invoiceHandler := handler.NewInvoiceHandler(invoiceService)
+
+	webhookService := service.NewWebhookService(pool, cfg)
+	webhookHandler := handler.NewWebhookHandler(webhookService)
 
 	// 5. Initialize Chi Router
 	r := chi.NewRouter()
@@ -73,12 +77,25 @@ func main() {
 	r.Use(chiMiddleware.Recoverer)
 	r.Use(chiMiddleware.Timeout(60 * time.Second))
 
+	// CORS Middleware (Cho phép Frontend kết nối từ mọi Origin trong môi trường Dev)
+	r.Use(cors.Handler(cors.Options{
+		AllowedOrigins:   []string{"https://*", "http://*"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", "X-Request-ID", "X-Webhook-Secret"},
+		ExposedHeaders:   []string{"Link"},
+		AllowCredentials: true,
+		MaxAge:           300, // 5 minutes
+	}))
+
 	// Health Check Route (Public)
 	r.Get("/api/v1/health", handler.HealthCheckHandler)
 
 	// Public Auth Routes
 	r.Post("/api/v1/auth/register", authHandler.Register)
 	r.Post("/api/v1/auth/login", authHandler.Login)
+
+	// Public Webhook Routes (Cổng thanh toán SePay / PayOS / Casso gọi vào)
+	r.Post("/api/v1/webhooks/payment", webhookHandler.PaymentWebhook)
 
 	// Protected V1 API Group (Yêu cầu JWT Token)
 	r.Group(func(r chi.Router) {
@@ -121,6 +138,7 @@ func main() {
 		r.Post("/api/v1/invoices/generate", invoiceHandler.Generate)
 		r.Get("/api/v1/invoices", invoiceHandler.List)
 		r.Get("/api/v1/invoices/{id}", invoiceHandler.GetByID)
+		r.Get("/api/v1/invoices/{id}/qr", invoiceHandler.GetQR)
 		r.Patch("/api/v1/invoices/{id}/payment-status", invoiceHandler.UpdatePaymentStatus)
 		r.Delete("/api/v1/invoices/{id}", invoiceHandler.Delete)
 	})

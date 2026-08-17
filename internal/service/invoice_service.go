@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/HTN-UnHappyCODE0/prop-saas-be/internal/config"
 	"github.com/HTN-UnHappyCODE0/prop-saas-be/internal/utils"
 	"github.com/HTN-UnHappyCODE0/prop-saas-be/sqlc"
 	"github.com/jackc/pgx/v5"
@@ -16,12 +17,14 @@ import (
 type InvoiceService struct {
 	pool    *pgxpool.Pool
 	queries *sqlc.Queries
+	cfg     *config.Config
 }
 
-func NewInvoiceService(pool *pgxpool.Pool) *InvoiceService {
+func NewInvoiceService(pool *pgxpool.Pool, cfg *config.Config) *InvoiceService {
 	return &InvoiceService{
 		pool:    pool,
 		queries: sqlc.New(pool),
+		cfg:     cfg,
 	}
 }
 
@@ -54,6 +57,22 @@ type InvoiceResponse struct {
 	PaymentStatus  string             `json:"payment_status"`
 	DueDate        string             `json:"due_date"`
 	CreatedAt      string             `json:"created_at"`
+}
+
+type InvoiceQRResponse struct {
+	InvoiceID       string  `json:"invoice_id"`
+	RoomID          string  `json:"room_id"`
+	RoomNumber      string  `json:"room_number"`
+	RenterName      string  `json:"renter_name"`
+	InvoiceMonth    int32   `json:"invoice_month"`
+	InvoiceYear     int32   `json:"invoice_year"`
+	TotalAmount     float64 `json:"total_amount"`
+	PaymentStatus   string  `json:"payment_status"`
+	BankID          string  `json:"bank_id"`
+	BankAccountNo   string  `json:"bank_account_no"`
+	BankAccountName string  `json:"bank_account_name"`
+	TransferMemo    string  `json:"transfer_memo"`
+	VietQRURL       string  `json:"vietqr_url"`
 }
 
 func toInvoiceResponse(inv sqlc.Invoice) InvoiceResponse {
@@ -191,6 +210,69 @@ func (s *InvoiceService) GenerateInvoice(ctx context.Context, tenantIDStr string
 
 	res := toInvoiceResponse(invoice)
 	return &res, nil
+}
+
+// GetInvoiceQR lấy thông tin thanh toán kèm link ảnh mã QR VietQR động
+func (s *InvoiceService) GetInvoiceQR(ctx context.Context, tenantIDStr, invoiceIDStr string) (*InvoiceQRResponse, error) {
+	tenantUUID, err := utils.StringToUUID(tenantIDStr)
+	if err != nil {
+		return nil, errors.New("invalid tenant ID format")
+	}
+
+	invoiceUUID, err := utils.StringToUUID(invoiceIDStr)
+	if err != nil {
+		return nil, errors.New("invalid invoice ID format")
+	}
+
+	// 1. Lấy thông tin Hóa đơn
+	invoice, err := s.queries.GetInvoiceByID(ctx, sqlc.GetInvoiceByIDParams{
+		ID:       invoiceUUID,
+		TenantID: tenantUUID,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, errors.New("invoice not found")
+		}
+		return nil, fmt.Errorf("failed to get invoice: %w", err)
+	}
+
+	// 2. Lấy thông tin Hợp đồng
+	contract, err := s.queries.GetContractByID(ctx, sqlc.GetContractByIDParams{
+		ID:       invoice.ContractID,
+		TenantID: tenantUUID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get contract info: %w", err)
+	}
+
+	// 3. Lấy thông tin Phòng
+	room, err := s.queries.GetRoomByID(ctx, sqlc.GetRoomByIDParams{
+		ID:       contract.RoomID,
+		TenantID: tenantUUID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get room info: %w", err)
+	}
+
+	totalAmount := utils.NumericToFloat64(invoice.TotalAmount)
+	transferMemo := utils.GenerateInvoiceMemo(room.RoomNumber, invoice.InvoiceMonth, invoice.InvoiceYear)
+	qrURL := utils.GenerateVietQRUrl(s.cfg.BankID, s.cfg.BankAccountNo, s.cfg.BankAccountName, totalAmount, transferMemo, "compact2")
+
+	return &InvoiceQRResponse{
+		InvoiceID:       invoiceIDStr,
+		RoomID:          utils.UUIDToString(room.ID),
+		RoomNumber:      room.RoomNumber,
+		RenterName:      contract.RenterName,
+		InvoiceMonth:    invoice.InvoiceMonth,
+		InvoiceYear:     invoice.InvoiceYear,
+		TotalAmount:     totalAmount,
+		PaymentStatus:   invoice.PaymentStatus.String,
+		BankID:          s.cfg.BankID,
+		BankAccountNo:   s.cfg.BankAccountNo,
+		BankAccountName: s.cfg.BankAccountName,
+		TransferMemo:    transferMemo,
+		VietQRURL:       qrURL,
+	}, nil
 }
 
 // ListInvoices lấy danh sách tất cả các hóa đơn (hỗ trợ lọc theo hợp đồng)
