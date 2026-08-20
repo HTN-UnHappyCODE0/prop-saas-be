@@ -1,9 +1,12 @@
 # ==========================================
 # STAGE 1: Build Go Binary (Builder)
 # ==========================================
-FROM golang:1.24-alpine AS builder
+FROM golang:alpine AS builder
 
 WORKDIR /app
+
+# Cho phép Go tự động tương thích toolchain version
+ENV GOTOOLCHAIN=auto
 
 # Cài đặt các công cụ cần thiết để build (ca-certificates, git, tzdata)
 RUN apk add --no-cache git ca-certificates tzdata
@@ -43,7 +46,7 @@ RUN chown -R appuser:appgroup /app
 USER appuser
 
 # Mở cổng mặc định của API
-EXPOSE 8080
+EXPOSE 8081
 
 # Chạy ứng dụng
 ENTRYPOINT ["/app/prop-saas-api"]
