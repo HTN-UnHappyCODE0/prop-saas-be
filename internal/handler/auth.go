@@ -23,6 +23,7 @@ func NewAuthHandler(authService *service.AuthService) *AuthHandler {
 // RegisterRequest định dạng dữ liệu gửi lên khi đăng ký
 type RegisterRequest struct {
 	CompanyName string `json:"company_name"`
+	TenantName  string `json:"tenant_name"`
 	FullName    string `json:"full_name"`
 	Email       string `json:"email"`
 	Password    string `json:"password"`
@@ -43,14 +44,17 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate dữ liệu đầu vào
+	// Validate dữ liệu đầu vào (hỗ trợ cả company_name lẫn tenant_name)
+	if req.CompanyName == "" && req.TenantName != "" {
+		req.CompanyName = req.TenantName
+	}
 	req.CompanyName = strings.TrimSpace(req.CompanyName)
 	req.FullName = strings.TrimSpace(req.FullName)
 	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
 	req.Password = strings.TrimSpace(req.Password)
 
 	if req.CompanyName == "" {
-		utils.WriteError(w, http.StatusBadRequest, "company_name is required")
+		utils.WriteError(w, http.StatusBadRequest, "company_name or tenant_name is required")
 		return
 	}
 	if req.FullName == "" {
