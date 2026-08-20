@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # ==========================================
   # 1. PostgreSQL Database Service
@@ -30,14 +28,15 @@ services:
   # Tự động chạy tất cả migrations vào DB khi khởi động
   # ==========================================
   migration:
-    image: gomicro/goose:latest
+    image: pressly/goose:v3.24.1
     container_name: prop-saas-migration
+    restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
       - ./migrations:/migrations
-    command: postgres "postgres://postgres:postgres_secure_password@postgres:5432/prop_saas_db?sslmode=disable" up
+    entrypoint: ["goose", "-dir", "/migrations", "postgres", "postgres://postgres:postgres_secure_password@postgres:5432/prop_saas_db?sslmode=disable", "up"]
     networks:
       - prop_network
 
