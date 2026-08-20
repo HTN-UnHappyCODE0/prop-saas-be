@@ -24,24 +24,8 @@ services:
       - prop_network
 
   # ==========================================
-  # 2. Database Migration Service (Goose)
-  # Tự động chạy tất cả migrations vào DB khi khởi động
-  # ==========================================
-  migration:
-    image: pressly/goose:v3.24.1
-    container_name: prop-saas-migration
-    restart: "no"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    volumes:
-      - ./migrations:/migrations
-    entrypoint: ["goose", "-dir", "/migrations", "postgres", "postgres://postgres:postgres_secure_password@postgres:5432/prop_saas_db?sslmode=disable", "up"]
-    networks:
-      - prop_network
-
-  # ==========================================
-  # 3. Prop SaaS Backend API Service
+  # 2. Prop SaaS Backend API Service
+  # Tự động kết nối DB và tự động chạy SQL Migrations khi khởi động
   # ==========================================
   api:
     build:
@@ -52,8 +36,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      migration:
-        condition: service_completed_successfully
     ports:
       - "8080:8080"
     environment:

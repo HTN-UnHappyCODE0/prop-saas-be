@@ -38,6 +38,11 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel() // để giải phóng tài nguyên của context, defer
 
+	// Tự động kiểm tra và chạy SQL Migrations
+	if err := db.RunMigrations(cfg.DatabaseURL, "migrations"); err != nil {
+		slog.Warn("Could not run auto migrations (DB might not be ready or migrations already applied)", "error", err)
+	}
+
 	pool, err := db.NewPool(ctx, cfg)
 	if err != nil {
 		slog.Error("Failed to initialize database pool", "error", err)
