@@ -57,9 +57,10 @@ type TenantInfo struct {
 }
 
 type AuthResult struct {
-	Token  string     `json:"token"`
-	User   UserInfo   `json:"user"`
-	Tenant TenantInfo `json:"tenant"`
+	Token        string     `json:"token"`
+	RefreshToken string     `json:"refresh_token"`
+	User         UserInfo   `json:"user"`
+	Tenant       TenantInfo `json:"tenant"`
 }
 
 type UserProfileResult struct {
@@ -119,7 +120,7 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*AuthR
 		return nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
-	// 7. Sinh chuỗi JWT Token
+	// 7. Sinh chuỗi JWT Token & Refresh Token
 	userIDStr := utils.UUIDToString(user.ID)
 	tenantIDStr := utils.UUIDToString(tenant.ID)
 	roleStr := user.Role.String
@@ -129,8 +130,14 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*AuthR
 		return nil, fmt.Errorf("failed to generate token: %w", err)
 	}
 
+	refreshToken, err := utils.GenerateRefreshToken(userIDStr, tenantIDStr, roleStr, s.cfg.JWTSecret, 30)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate refresh token: %w", err)
+	}
+
 	return &AuthResult{
-		Token: token,
+		Token:        token,
+		RefreshToken: refreshToken,
 		User: UserInfo{
 			ID:        userIDStr,
 			TenantID:  tenantIDStr,
@@ -148,7 +155,7 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*AuthR
 	}, nil
 }
 
-// Login xử lý đăng nhập và sinh JWT token
+// Login xử lý đăng nhập và sinh JWT token & Refresh token
 func (s *AuthService) Login(ctx context.Context, input LoginInput) (*AuthResult, error) {
 	// 1. Tìm user theo email
 	user, err := s.queries.GetUserByEmail(ctx, input.Email)
@@ -170,7 +177,7 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (*AuthResult,
 		return nil, fmt.Errorf("failed to get tenant info: %w", err)
 	}
 
-	// 4. Sinh JWT Token
+	// 4. Sinh JWT Token & Refresh Token
 	userIDStr := utils.UUIDToString(user.ID)
 	tenantIDStr := utils.UUIDToString(tenant.ID)
 	roleStr := user.Role.String
@@ -180,8 +187,84 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (*AuthResult,
 		return nil, fmt.Errorf("failed to generate token: %w", err)
 	}
 
+	refreshToken, err := utils.GenerateRefreshToken(userIDStr, tenantIDStr, roleStr, s.cfg.JWTSecret, 30)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate refresh token: %w", err)
+	}
+
 	return &AuthResult{
-		Token: token,
+		Token:        token,
+		RefreshToken: refreshToken,
+		User: UserInfo{
+			ID:        userIDStr,
+			TenantID:  tenantIDStr,
+			Email:     user.Email,
+			FullName:  user.FullName,
+			Phone:     user.Phone.String,
+			Role:      roleStr,
+			CreatedAt: user.CreatedAt.Time.String(),
+		},
+		Tenant: TenantInfo{
+			ID:               tenantIDStr,
+			CompanyName:      tenant.CompanyName,
+			SubscriptionPlan: tenant.SubscriptionPlan.String,
+		},
+	}, nil
+}
+
+// RefreshToken xác thực refresh token và cấp phát cặp token mới
+func (s *AuthService) RefreshToken(ctx context.Context, refreshTokenStr string) (*AuthResult, error) {
+	claims, err := utils.ValidateRefreshToken(refreshTokenStr, s.cfg.JWTSecret)
+	if err != nil {
+		return nil, err
+	}
+
+	userUUID, err := utils.StringToUUID(claims.UserID)
+	if err != nil {
+		return nil, errors.New("invalid user ID in token")
+	}
+
+	tenantUUID, err := utils.StringToUUID(claims.TenantID)
+	if err != nil {
+		return nil, errors.New("invalid tenant ID in token")
+	}
+
+	// 1. Kiểm tra User còn tồn tại trong DB
+	user, err := s.queries.GetUserByID(ctx, sqlc.GetUserByIDParams{
+		ID:       userUUID,
+		TenantID: tenantUUID,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, errors.New("user not found or inactive")
+		}
+		return nil, fmt.Errorf("database query error: %w", err)
+	}
+
+	// 2. Lấy thông tin Tenant
+	tenant, err := s.queries.GetTenantByID(ctx, tenantUUID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tenant info: %w", err)
+	}
+
+	// 3. Sinh cặp Token mới
+	userIDStr := utils.UUIDToString(user.ID)
+	tenantIDStr := utils.UUIDToString(tenant.ID)
+	roleStr := user.Role.String
+
+	newAccessToken, err := utils.GenerateToken(userIDStr, tenantIDStr, roleStr, s.cfg.JWTSecret, s.cfg.JWTExpireHours)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate new access token: %w", err)
+	}
+
+	newRefreshToken, err := utils.GenerateRefreshToken(userIDStr, tenantIDStr, roleStr, s.cfg.JWTSecret, 30)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate new refresh token: %w", err)
+	}
+
+	return &AuthResult{
+		Token:        newAccessToken,
+		RefreshToken: newRefreshToken,
 		User: UserInfo{
 			ID:        userIDStr,
 			TenantID:  tenantIDStr,

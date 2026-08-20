@@ -93,6 +93,7 @@ func main() {
 	// Public Auth Routes
 	r.Post("/api/v1/auth/register", authHandler.Register)
 	r.Post("/api/v1/auth/login", authHandler.Login)
+	r.Post("/api/v1/auth/refresh", authHandler.RefreshToken)
 
 	// Public Webhook Routes (Cổng thanh toán SePay / PayOS / Casso gọi vào)
 	r.Post("/api/v1/webhooks/payment", webhookHandler.PaymentWebhook)

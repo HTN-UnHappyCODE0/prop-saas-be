@@ -143,3 +143,32 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 
 	utils.WriteJSON(w, http.StatusOK, result)
 }
+
+// RefreshTokenRequest định dạng request gửi lên để làm mới access token
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+// RefreshToken xử lý POST /api/v1/auth/refresh
+func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
+	var req RefreshTokenRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		utils.WriteError(w, http.StatusBadRequest, "Invalid JSON payload")
+		return
+	}
+
+	req.RefreshToken = strings.TrimSpace(req.RefreshToken)
+	if req.RefreshToken == "" {
+		utils.WriteError(w, http.StatusBadRequest, "refresh_token is required")
+		return
+	}
+
+	result, err := h.authService.RefreshToken(r.Context(), req.RefreshToken)
+	if err != nil {
+		utils.WriteError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+
+	utils.WriteJSON(w, http.StatusOK, result)
+}
+

@@ -18,9 +18,10 @@ const (
 )
 
 type Claims struct {
-	UserID   string `json:"user_id"`
-	TenantID string `json:"tenant_id"`
-	Role     string `json:"role"`
+	UserID    string `json:"user_id"`
+	TenantID  string `json:"tenant_id"`
+	Role      string `json:"role"`
+	TokenType string `json:"token_type,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -53,6 +54,12 @@ func AuthMiddleware(jwtSecret string) func(http.Handler) http.Handler {
 
 			if err != nil || !token.Valid {
 				http.Error(w, `{"error": "Invalid or expired token"}`, http.StatusUnauthorized)
+				return
+			}
+
+			// Chỉ chấp nhận access token gọi API, không cho phép dùng refresh token
+			if claims.TokenType != "" && claims.TokenType != "access" {
+				http.Error(w, `{"error": "Invalid token type for API access"}`, http.StatusUnauthorized)
 				return
 			}
 
